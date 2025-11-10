@@ -1,0 +1,14 @@
+{
+  "name": "pdf-ai-noauth-mvp",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": { "dev": "node server.js" },
+  "dependencies": {
+    "fastify": "^4.28.1",
+    "fastify-cors": "^8.4.2",
+    "busboy": "^1.6.0",
+    "node-fetch": "^3.3.2",
+    "nanoid": "^5.0.7",
+    "rate-limiter-flexible": "^5.0.0"
+  }
+}

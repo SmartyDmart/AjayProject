@@ -1,0 +1,119 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>PDF + AI Toolkit (No Auth MVP)</title>
+<style>
+ body{font-family:system-ui, sans-serif; margin: 24px; max-width: 900px;}
+ .card{border:1px solid #ddd; border-radius: 12px; padding:16px; margin-bottom:16px;}
+ button{padding:10px 14px; border-radius:8px; border:1px solid #444; background:#f7f7f7; cursor:pointer;}
+ input, select{padding:8px; border-radius:6px; border:1px solid #ccc;}
+ .row{display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+ .muted{color:#666; font-size:.9em;}
+ pre{background:#111;color:#eee;padding:12px;border-radius:8px;overflow:auto;max-height:280px;}
+</style>
+</head>
+<body>
+<h1>PDF + AI Toolkit (No Auth MVP)</h1>
+<p class="muted">Upload locally (MVP), choose an operation, process via worker. Add S3/CDN later.</p>
+
+<div class="card">
+  <h3>1) Upload files</h3>
+  <input id="files" type="file" multiple/>
+  <button onclick="doUpload()">Upload</button>
+  <div id="uploaded" class="muted"></div>
+</div>
+
+<div class="card">
+  <h3>2) Choose Operation</h3>
+  <div class="row">
+    <label>Operation</label>
+    <select id="op">
+      <option value="pdf_merge">PDF: Merge</option>
+      <option value="pdf_compress">PDF: Compress</option>
+      <option value="ocr">OCR: Image/PDF to Text</option>
+      <option value="txt2img">AI: Text → Image</option>
+      <option value="img2txt">AI: Image → Text</option>
+      <option value="asr">AI: Voice → Text</option>
+      <option value="tts">AI: Text → Speech</option>
+      <option value="textgen">AI: Text Generation</option>
+      <option value="agent_summarize_then_tts">Agent: Summarize then TTS</option>
+    </select>
+    <input id="options" placeholder='Options JSON (e.g., {"prompt":"a cat"})' style="min-width:280px"/>
+    <button onclick="createAndStart()">Create & Start</button>
+  </div>
+</div>
+
+<div class="card">
+  <h3>3) Status & Result</h3>
+  <div class="row">
+    <input id="jobId" placeholder="Job ID" style="min-width:260px"/>
+    <button onclick="check()">Check</button>
+    <a id="dl" href="#" download style="display:none"><button>Download Result</button></a>
+  </div>
+  <pre id="log"></pre>
+</div>
+
+<script>
+let uploaded = [];
+
+async function doUpload(){
+  const files = document.getElementById('files').files;
+  const fd = new FormData();
+  for (const f of files) fd.append('file', f);
+  const res = await fetch('/upload', { method:'POST', body: fd });
+  const data = await res.json();
+  uploaded = data.files;
+  document.getElementById('uploaded').textContent = 'Uploaded: ' + uploaded.join(', ');
+}
+
+async function createAndStart(){
+  const op = document.getElementById('op').value;
+  let options = {};
+  try { options = JSON.parse(document.getElementById('options').value || '{}'); } catch(e){ alert('Options must be JSON'); return; }
+  const res = await fetch('/jobs', { method:'POST', headers:{'content-type':'application/json'}, body: JSON.stringify({ op, inputs: uploaded, options }) });
+  const { jobId } = await res.json();
+  document.getElementById('jobId').value = jobId;
+  appendLog('Job created: ' + jobId);
+  const start = await fetch(`/jobs/${jobId}/start`, { method:'POST' });
+  const data = await start.json();
+  appendLog('Started: ' + JSON.stringify(data, null, 2));
+  poll(jobId);
+}
+
+async function check(){
+  const id = document.getElementById('jobId').value;
+  if (!id) return;
+  const res = await fetch(`/jobs/${id}`);
+  const data = await res.json();
+  appendLog(JSON.stringify(data, null, 2));
+  if (data.resultPath) showDownload(id);
+}
+
+async function poll(id){
+  const t = setInterval(async()=>{
+    const res = await fetch(`/jobs/${id}`);
+    const data = await res.json();
+    appendLog(JSON.stringify(data, null, 2));
+    if (data.status === 'done' && data.resultPath){
+      clearInterval(t);
+      showDownload(id);
+    }
+    if (data.status === 'error') clearInterval(t);
+  }, 1500);
+}
+
+function showDownload(id){
+  const a = document.getElementById('dl');
+  a.href = `/jobs/${id}/result`;
+  a.style.display = 'inline-block';
+}
+
+function appendLog(msg){
+  const el = document.getElementById('log');
+  el.textContent = (msg + '\n\n' + el.textContent).slice(0, 20000);
+}
+</script>
+</body>
+</html>
